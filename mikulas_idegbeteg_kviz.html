@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mikulás Idegbeteg – Karácsonyi kvízcsata</title>
+<style>
+:root{--red:#b51f2b;--green:#145b3a;--gold:#ffd166;--ink:#17211b}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,Arial,sans-serif;background:radial-gradient(circle at top,#276747,#102b20 70%);color:white;min-height:100vh}
+main{max-width:980px;margin:auto;padding:22px}.panel{background:#fff;color:var(--ink);border-radius:20px;padding:22px;box-shadow:0 12px 35px #0005;margin:14px 0}
+h1{font-size:clamp(2rem,6vw,4rem);line-height:1;margin:8px 0;color:#fff;text-shadow:0 3px 0 #7d111c}
+h2{margin-top:0}.tag{display:inline-block;background:var(--gold);color:#392500;border-radius:99px;padding:6px 12px;font-weight:800}
+button,input{font:inherit;border-radius:12px;padding:13px 16px;border:2px solid #d5ded8}
+button{background:var(--red);color:white;border:0;font-weight:800;cursor:pointer;margin:5px}
+button:disabled{opacity:.45;cursor:not-allowed}.green{background:var(--green)}.gold{background:#e5a900;color:#231900}
+input{width:100%;margin:7px 0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.answer{min-height:78px;font-size:1.05rem;background:#f1f4f2;color:#18231c;border:2px solid #d8e0db}
+.answer:active{transform:scale(.98)}.muted{color:#53645a}.hidden{display:none!important}
+.big{font-size:1.3rem;font-weight:900}.question{font-size:clamp(1.3rem,4vw,2.1rem);font-weight:900}
+.top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center}
+#qr{width:180px;height:180px;background:white;padding:8px;border-radius:12px}
+ol{padding-left:24px}li{padding:5px 0}.notice{background:#fff4d6;padding:12px;border-radius:12px;color:#4b3500}
+@media(max-width:600px){main{padding:12px}.panel{padding:16px}.grid{grid-template-columns:1fr}.answer{min-height:62px}}
+</style>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+<body>
+<main>
+<div class="top"><span class="tag">🎄 18+ KARÁCSONYI KÜLÖNKIADÁS</span><span id="status">Kapcsolat: még nincs szoba</span></div>
+<h1>🎅 MIKULÁS<br>IDEGBETEG</h1>
+<p><b>A karácsonyi kvízcsata</b> – ahol a bejgli is szégyenében szétesik.</p>
+
+<section id="home" class="panel">
+<h2>Hogyan szeretnél játszani?</h2>
+<p class="muted">A házigazda a laptopon indítja a játékot. A többiek telefonról csatlakoznak a szobához.</p>
+<button onclick="startHost()">🎤 Én vagyok a házigazda</button>
+<button class="green" onclick="showJoin()">📱 Csatlakozom játékosként</button>
+<div id="joinbox" class="hidden">
+<label for="roomcode">Szobakód</label><input id="roomcode" placeholder="Írd be a házigazda kódját">
+<label for="playername">Játékosnév</label><input id="playername" maxlength="18" placeholder="Pl. Bejgli Terminátor">
+<button class="green" onclick="joinRoom()">Belépés a buliba</button>
+</div>
+</section>
+
+<section id="host" class="panel hidden">
+<div class="top"><div><h2>🎤 Műsorvezetői pult</h2><p>Szobakód: <b id="roomid">—</b></p></div><div id="qr"></div></div>
+<p class="notice">A játékosok olvassák be a QR-kódot, vagy nyissák meg a játékoldalt és írják be a szobakódot. A szobát tartsd nyitva ezen a laptopon!</p>
+<h3>Játékosok (<span id="playercount">0</span>)</h3><ol id="players"></ol>
+<button id="begin" class="gold" onclick="beginGame()" disabled>Induljon a kvíz!</button>
+<div id="hostgame" class="hidden">
+<p class="muted" id="roundlabel"></p><div class="question" id="hostquestion"></div>
+<div id="hostanswers" class="grid"></div>
+<p id="hostfeedback" class="big"></p>
+<button class="gold" id="next" onclick="nextQuestion()">Következő kérdés →</button>
+<h3>Élő eredménylista</h3><ol id="leaderboard"></ol>
+</div>
+</section>
+
+<section id="player" class="panel hidden">
+<h2>📱 Játékosfelület</h2><p>Játékos: <b id="myname"></b> · Szoba: <b id="myroom"></b></p>
+<div id="waiting"><p class="big">Bent vagy! 🎄</p><p>Várd meg, amíg a házigazda elindítja a kvízt. Addig ne edd meg a dekorációnak kitett szaloncukrot!</p></div>
+<div id="playarea" class="hidden">
+<p class="muted" id="playerround"></p><div class="question" id="playerquestion"></div>
+<div class="grid" id="playeranswers"></div><p id="playerfeedback" class="big"></p>
+</div>
+<div id="playerdone" class="hidden"><p class="big">Vége a kérdéseknek! 🎉</p><p>Várd meg a végső eredményhirdetést.</p></div>
+</section>
+</main>
+<script>
+const questions=[
+["Melyik növény alatt szokás karácsonykor csókot adni?","Fagyöngy","Kaktusz","Petrezselyem","Mosogatószivacs",0],
+["Mit húz a Mikulás szánja elé?","Pónik","Rénszarvasok","Három ideges liba","A könyvelője",1],
+["Melyik NEM tipikus karácsonyi étel Magyarországon?","Halászlé","Bejgli","Töltött káposzta","Gumicsizma pörkölt",3],
+["Mit jelent, ha a bejgli megreped?","Katasztrófa, de finom","A karácsony elmarad","A Mikulás felmond","Jön a NAV",0],
+["Melyik szín NEM tartozik a klasszikus karácsonyi színek közé?","Piros","Zöld","Arany","Neon narancs",3],
+["Melyik országban ered a karácsonyfa-állítás modern hagyománya?","Német területek","Brazília","Japán","Izland",0],
+["Mi kerül a karácsonyi ajándék köré?","Csomagolópapír","Beton","Tapétaragasztó","Láncfűrész",0],
+["Hány nap van karácsony két fő napja: december 25. és 26. között?","Egy","Kettő","Három","Attól függ, mennyit ittál",0],
+["Melyik a klasszikus karácsonyi édesség?","Szaloncukor","Savanyú uborka fagyi","Hagymás gumicukor","Rántott jég",0],
+["Melyik állat szerepel a betlehemi történetek hagyományos ábrázolásain?","Szamár","Pingvin","Kenguru","Páva",0],
+["Mit csinál a gyertya, ha ég?","Világít és fogy","Wi-Fi-t ad","Kávét főz","Visszafele nő",0],
+["Melyik hónapban van szenteste?","November","December","Január","Március",1],
+["Melyik ital szokott forralt változatban is előkerülni a karácsonyi vásárban?","Bor","Kefir","Paradicsomlé","Ecet",0],
+["Melyik dísz kerül gyakran a fa csúcsára?","Csillag","Papucs","Serpenyő","Forgalmi bója",0],
+["Mit teszünk a karácsonyi ajándékkal?","Átadjuk","Elássuk a kertben","Megesszük dobozostul","Visszaküldjük a feladónak",0],
+["Melyik a Mikulás hagyományos ruhájának fő színe?","Piros","Lila","Türkiz","Bézs",0],
+["Melyik filmben szerepel Kevin, akit otthon felejtenek?","Reszkessetek, betörők!","Jégvarázs","Shrek","Titanic",0],
+["Mi a karácsonyi vacsora egyik gyakori kísérője?","Krumplisaláta","Csavarhúzó","Mosópor","Gipsz",0],
+["Melyik hangszerhez köthető a „Csendes éj” hagyományos kísérete?","Gitár","Fűnyíró","Légkalapács","Porszívó",0],
+["Melyik nap van szenteste?","December 24.","December 23.","December 31.","Június 6.",0],
+["Mit csinál a hóember, ha meleg lesz?","Elolvad","Szaporodik","Kivirágzik","Fizetésemelést kér",0],
+["Melyik édesség készül gyakran mézeskalács-fűszerrel?","Mézeskalács","Túrós csusza","Paprikás krumpli","Rántott sajt",0],
+["Mi a karácsonyi ajándékozás egyik leggyakoribb problémája?","Nem jó a méret","Túl sok a parkolóhely","A hóember késik","A fa beszél",0],
+["Melyik ország fővárosa Helsinki?","Finnország","Norvégia","Dánia","Svédország",0],
+["Melyik a legismertebb rénszarvas piros orral?","Rudolf","Béla","Zoltán","Kázmér",0],
+["Mi történik, ha túl sokáig sütöd a bejglit?","Megéghet","Hűtővé változik","Visszaugrik a tésztába","Elkezd énekelni",0],
+["Melyik szó illik a karácsonyi hangulathoz?","Meghittség","Közlekedési dugó","Adóbevallás","Fogsorjavítás",0],
+["Melyik tárgy segít feldíszíteni a fát?","Fényfüzér","Autóemelő","Vécékefe","Létra helyett banán",0],
+["Melyik a karácsonyi időszak egyik hagyományos illata?","Fahéj","Benzin","Friss aszfalt","Klór",0],
+["Mi a legjobb reakció, ha valaki azt mondja: „idén nem veszünk ajándékot”?","Gyanakodva mosolyogsz","Azonnal elhiszed","Eladod a fát","Feljelented a csengőt",0],
+["Mi a karácsonyi vacsora után a leggyakoribb sport?","Kanapén fekvés","Maratonfutás","Súlyemelés","Triatlon",0],
+["Mit kell tenni, ha kigyullad a karácsonyfa?","Biztonságosan elhagyni a helyiséget és segítséget hívni","Videózni közelről","Ráönteni az összes forralt bort","Megvárni a reklámszünetet",0],
+["Melyik a klasszikus karácsonyi növény piros levelekkel?","Mikulásvirág","Kukorica","Csalán","Bazsalikom",0],
+["Melyik napot ünnepeljük december 26-án Magyarországon?","Karácsony másnapját","Újévet","Húsvétot","A bejgli világnapját",0],
+["Mitől lesz igazán ünnepi a családi társasjáték?","Nevetéstől","Attól, hogy senki nem beszél","A szabálykönyv elégetésétől","Ha a dobókocka ügyvédet kér",0],
+["Melyik a karácsonyi dal címe?","Jingle Bells","Summer Nights","Baby Shark karácsonyi adóváltozata","A traktorkerék dala",0],
+["Mire való a csillagszóró?","Szikrázik","Havat lapátol","Kávét darál","Telefon töltésére jó",0],
+["Mit csinál a házigazda, amikor mindenki egyszerre kér még egy tányért?","Próbál mosolyogni","Elköltözik","Leoltja a napot","Felveszi a búvárszemüveget",0],
+["Mi a kvíz legfontosabb szabálya?","Jókat nevetni","A Mikulással vitatkozni","A telefont megenni","A pontokat elrejteni",0]
+];
+let peer=null,conn=null,connections=[],players={},isHost=false,room="",me="",qIndex=-1,answersReceived={},answered=false;
+const $=id=>document.getElementById(id);
+function show(id){["home","host","player"].forEach(x=>$(x).classList.toggle("hidden",x!==id))}
+function setStatus(t){$("status").textContent=t}
+function showJoin(){$("joinbox").classList.remove("hidden")}
+function startHost(){
+ if(typeof Peer==="undefined"){alert("Nem sikerült betölteni a kapcsolati modult. Ellenőrizd az internetet, majd frissítsd az oldalt.");return}
+ isHost=true;show("host");setStatus("Szobakészítés…");
+ peer=new Peer();
+ peer.on("open",id=>{room=id;$("roomid").textContent=room;setStatus("Szoba készen áll");let url=location.href.split("?")[0]+"?room="+encodeURIComponent(id);$("qr").innerHTML="";if(window.QRCode)new QRCode($("qr"),{text:url,width:164,height:164});$("begin").disabled=false;});
+ peer.on("connection",c=>{connections.push(c);c.on("data",d=>hostMessage(c,d));c.on("close",()=>{connections=connections.filter(x=>x!==c)});});
+ peer.on("error",e=>{setStatus("Kapcsolati hiba: "+e.type);});
+}
+function joinRoom(){
+ let code=$("roomcode").value.trim(),name=$("playername").value.trim();
+ if(!code||!name){alert("Írd be a szobakódot és a nevedet!");return}
+ connectPlayer(code,name);
+}
+function connectPlayer(code,name){
+ if(typeof Peer==="undefined"){alert("A kapcsolati modul nem töltődött be. Frissítsd az oldalt.");return}
+ isHost=false;me=name;room=code.toUpperCase();show("player");$("myname").textContent=me;$("myroom").textContent=room;setStatus("Csatlakozás…");
+ let target=new URLSearchParams(location.search).get("room")||code;
+ peer=new Peer();peer.on("open",()=>{conn=peer.connect(target);conn.on("open",()=>{conn.send({type:"join",name:me});setStatus("Csatlakozva");});conn.on("data",playerMessage);conn.on("error",()=>setStatus("Kapcsolati hiba"));});
+ peer.on("error",e=>{setStatus("Nem sikerült csatlakozni: "+e.type);alert("Nem sikerült csatlakozni. Ellenőrizd a szobakódot és próbáld újra.");});
+}
+function hostMessage(c,d){
+ if(d.type==="join"){let id=d.name+"_"+Math.random().toString(36).slice(2,6);players[id]={name:d.name,score:0,conn:c};c.playerId=id;c.send({type:"welcome",id,room});renderPlayers();}
+ if(d.type==="answer"&&c.playerId){let p=players[c.playerId];if(p&&!answersReceived[c.playerId]){answersReceived[c.playerId]=d.choice;}}
+}
+function playerMessage(d){
+ if(d.type==="welcome"){meId=d.id;$("myroom").textContent=d.room}
+ if(d.type==="question"){answered=false;$("waiting").classList.add("hidden");$("playerdone").classList.add("hidden");$("playarea").classList.remove("hidden");$("playerround").textContent=`${d.index+1}. kérdés / ${d.total}`;$("playerquestion").textContent=d.q;$("playerfeedback").textContent="Válassz gyorsan!";$("playeranswers").innerHTML="";d.a.forEach((a,i)=>{let b=document.createElement("button");b.className="answer";b.textContent=["🔴 ","🔵 ","🟡 ","🟢 "][i]+a;b.onclick=()=>sendAnswer(i);$("playeranswers").appendChild(b)});}
+ if(d.type==="result"){$("playerfeedback").textContent=d.correct?"Helyes! +"+d.points+" pont":"Mellément! A Mikulás csalódott.";[...$("playeranswers").children].forEach(b=>b.disabled=true)}
+ if(d.type==="end"){$("playarea").classList.add("hidden");$("playerdone").classList.remove("hidden");}
+}
+let meId=null;
+function sendAnswer(i){if(answered)return;answered=true;conn.send({type:"answer",choice:i});$("playerfeedback").textContent="Válasz elküldve! Várd az ítéletet…";[...$("playeranswers").children].forEach(b=>b.disabled=true)}
+function renderPlayers(){$("playercount").textContent=Object.keys(players).length;$("players").innerHTML="";Object.values(players).forEach(p=>{let li=document.createElement("li");li.textContent=p.name;$("players").appendChild(li)});}
+function broadcast(d){connections.forEach(c=>{if(c.open)c.send(d)})}
+function beginGame(){if(!Object.keys(players).length){alert("Várj, amíg legalább egy játékos csatlakozik!");return}qIndex=0;$("hostgame").classList.remove("hidden");$("begin").disabled=true;showQuestion()}
+function showQuestion(){
+ let q=questions[qIndex];answersReceived={};$("roundlabel").textContent=`${qIndex+1}. kérdés / ${questions.length}`;$("hostquestion").textContent=q[0];$("hostanswers").innerHTML="";
+ q.slice(1,5).forEach((a,i)=>{let d=document.createElement("div");d.className="panel";d.style.margin="0";d.textContent=["🔴 ","🔵 ","🟡 ","🟢 "][i]+a;$("hostanswers").appendChild(d)});
+ $("hostfeedback").textContent="Várjuk a válaszokat…";$("next").textContent=qIndex===questions.length-1?"Eredményhirdetés 🏆":"Következő kérdés →";
+ broadcast({type:"question",index:qIndex,total:questions.length,q:q[0],a:q.slice(1,5)});
+}
+function nextQuestion(){
+ let q=questions[qIndex];let correct=q[5];
+ Object.entries(players).forEach(([id,p])=>{let choice=answersReceived[id];let ok=choice===correct;if(ok)p.score+=1000; if(p.conn&&p.conn.open)p.conn.send({type:"result",correct:ok,points:ok?1000:0});});
+ updateLeaderboard();
+ if(qIndex<questions.length-1){qIndex++;showQuestion()}else{broadcast({type:"end"});$("hostquestion").textContent="Vége a kvíznek!";$("hostanswers").innerHTML="";$("hostfeedback").textContent="A Mikulás kihirdeti az eredményt!";$("next").disabled=true;}
+}
+function updateLeaderboard(){let list=Object.values(players).sort((a,b)=>b.score-a.score);$("leaderboard").innerHTML="";list.forEach((p,i)=>{let li=document.createElement("li");li.textContent=`${i+1}. ${p.name} – ${p.score} pont`;$("leaderboard").appendChild(li)});}
+const params=new URLSearchParams(location.search);if(params.get("room")){$("roomcode").value=params.get("room");showJoin();}
+</script>
+</body></html>
